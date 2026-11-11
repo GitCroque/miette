@@ -10,8 +10,9 @@ code d'échec, les logs du logger « miette », la version de l'image.
 
 Ce qui ne part jamais : le titre ou le texte d'une histoire, une consigne
 envoyée à un modèle, la description d'une illustration, le sujet d'un
-coloriage, une demande libre, les fiches des enfants, ni qui a ouvert la page
-(adresse, en-têtes de Cloudflare Access, cookies). Trois verrous :
+coloriage, une demande libre, les fiches des enfants ni l'âge qui en est tiré,
+ni qui a ouvert la page (adresse, en-têtes de Cloudflare Access, cookies).
+Trois verrous :
 
 - le SDK ne collecte ni corps de requête, ni en-têtes, ni variables locales,
   ni lignes de source, ni fil d'Ariane, et aucune intégration ne lit les
