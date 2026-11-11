@@ -343,7 +343,8 @@ def write_story(request: StoryRequest) -> dict:
 
     band, user = story.brief(chosen, request.occasion, store.recent_titles(), date.today(),
                              theme=request.theme)
-    with telemetry.step("story.write", "Écrire une histoire", band=band.label, children=len(chosen),
+    # La tranche d'âge vient des fiches : elle reste ici, comme elles (voir telemetry.py).
+    with telemetry.step("story.write", "Écrire une histoire", children=len(chosen),
                         occasion=request.occasion or "aucune", theme=bool(request.theme)) as span:
         try:
             written = story.write(story.system_prompt(band), user, band,
@@ -355,8 +356,8 @@ def write_story(request: StoryRequest) -> dict:
     entry = store.add_story(children=[c["id"] for c in chosen], occasion=request.occasion,
                             title=written.title, paragraphs=written.paragraphs,
                             model=settings.model, words=written.words, theme=request.theme)
-    # Ni le titre ni le thème dans les logs : ils partent chez Sentry (voir telemetry.py).
-    log.info("histoire %s écrite (%d mots, %s)", entry.id, entry.words, band.label)
+    # Ni le titre, ni le thème, ni l'âge dans les logs : ils partent chez Sentry (voir telemetry.py).
+    log.info("histoire %s écrite (%d mots)", entry.id, entry.words)
     return _public(entry)
 
 

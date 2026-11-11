@@ -170,7 +170,7 @@ def test_log_event_of_a_library_loses_its_text():
     assert telemetry.scrub_event(own, {})["logentry"]["params"] == ["a1b2"]
 
 
-def _log(logger, body="histoire a1b2 écrite (120 mots, 2 ans)", **attributes):
+def _log(logger, body="histoire a1b2 écrite (120 mots)", **attributes):
     return {"body": body, "attributes": {"logger.name": logger, **attributes}}
 
 
@@ -344,7 +344,9 @@ def test_nothing_miette_writes_leaves_for_sentry(app, sentry, monkeypatch):
     assert {"story.write", "picture.draw", "ticket.render", "printer.status", "printer.print"} <= {
         s["op"] for s in spans}
     write = next(s for s in spans if s["op"] == "story.write")
-    assert write["data"]["miette.words"] == WORDS and write["data"]["miette.band"] == "2 ans"
+    assert write["data"]["miette.words"] == WORDS
+    # L'âge vient des fiches : ni dans les spans, ni dans les logs.
+    assert "miette.band" not in write["data"] and "2 ans" not in dump
 
     calls = [item for batch in sent["span"] for item in batch["items"]]
     values = lambda span: {key: attribute["value"] for key, attribute in span["attributes"].items()}  # noqa: E731
@@ -379,7 +381,7 @@ def test_nothing_miette_writes_leaves_for_sentry(app, sentry, monkeypatch):
                for v in e["exception"]["values"] for frame in v["stacktrace"]["frames"])
 
     bodies = [entry["body"] for batch in sent["log"] for entry in batch["items"]]
-    assert f"histoire {story_id} écrite ({WORDS} mots, 2 ans)" in bodies
+    assert f"histoire {story_id} écrite ({WORDS} mots)" in bodies
     assert "histoire écrite pour [nom], doudou [nom]" in bodies
     # « Les Capucines » masque le nom de la crèche, pas l'article des messages.
     assert "les fiches de la crèche Les [nom] sont relues" in bodies

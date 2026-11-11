@@ -102,14 +102,18 @@ comprendre une panne, et rien de ce qu'elle écrit pour les enfants :
   la construction dans `SENTRY_RELEASE`) ;
 - jamais envoyé : le titre ou le texte d'une histoire, une consigne envoyée à
   un modèle, la description d'une illustration, le sujet d'un coloriage, une
-  demande libre, les fiches des enfants, les corps de requête, les en-têtes,
-  les cookies, l'adresse de qui ouvre la page.
+  demande libre, les fiches des enfants ni l'âge qui en est tiré, les corps de
+  requête, les en-têtes, les cookies, l'adresse de qui ouvre la page.
 
 Le message d'une erreur venue d'une bibliothèque est retiré lui aussi (il peut
 citer la valeur qui l'a fait échouer) : il reste dans les logs du conteneur.
 Les mots propres des fiches sont masqués dans tout ce qui part, en dernier
 filet. Le détail et les filtres sont dans `miette/telemetry.py`, la preuve dans
 `tests/test_telemetry.py`.
+
+Une chose échappe à l'app : Sentry déduit une ville de l'adresse d'où le
+serveur lui écrit, et la joint à chaque événement. L'adresse elle-même n'est
+pas gardée si le projet Sentry est réglé pour ne pas stocker les adresses IP.
 
 ## Lancer
 
