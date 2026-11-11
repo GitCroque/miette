@@ -50,10 +50,22 @@ MAZE_LEVELS = list(maze.LEVELS)
 log = logging.getLogger("miette")
 settings = config.load()
 store = Store(settings.data_dir)
-# Avant la création de l'app, à laquelle le SDK s'accroche. Les mots propres des
-# fiches sont relus à chaque envoi pour y être masqués (voir telemetry.py).
+
+
+def _private_words() -> set[str]:
+    """Les mots des fiches à masquer dans ce qui part chez Sentry.
+
+    Les mêmes que pour le modèle d'image, moins les articles d'un nom de crèche ou de
+    doudou ; les prénoms restent tous, quoi qu'ils épellent.
+    """
+    children = store.children()
+    names = drawing.private_words([{"prenom": child.get("prenom", "")} for child in children])
+    return names | (drawing.private_words(children) - telemetry.SMALL_WORDS)
+
+
+# Avant la création de l'app, à laquelle le SDK s'accroche.
 telemetry.init(settings.sentry_dsn, release=settings.release, environment=settings.environment,
-               private=lambda: drawing.private_words(store.children()))
+               private=_private_words)
 # Une seule impression à la fois : deux appuis rapprochés ne doivent pas
 # entremêler deux tickets.
 printing = threading.Lock()
