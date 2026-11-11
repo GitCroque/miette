@@ -74,6 +74,8 @@ sérialise tous ses accès et garde l'état affiché quelques secondes en cache.
 | `MIETTE_MODELE_COLORIAGE` | Modèle d'image des coloriages et des illustrations, identifiant OpenRouter | `microsoft/mai-image-2.6` |
 | `MIETTE_LIMITE_JOUR` | Plafond quotidien d'histoires et de coloriages | aucun : pas de plafond |
 | `MIETTE_DONNEES` | Dossier de la base (fiches et histoires) | `/data` dans l'image |
+| `SENTRY_DSN` | DSN d'un projet [Sentry](https://sentry.io) : erreurs, traces et logs, sans contenu | aucun : rien ne part |
+| `SENTRY_ENVIRONMENT` | Environnement affiché dans Sentry | `production` |
 
 En repli du modèle d'image, les dessins sont écrits par le même modèle Claude,
 en SVG (effort moyen), puis nettoyés (seules les formes passent) et rendus en
@@ -87,6 +89,27 @@ français par histoire (accords, « calm » pour « calme »). Opus 5.5 tourne e
 effort bas : sa réflexion ne se coupe pas, et une histoire de 150 mots n'en
 demande pas davantage. Un refus des filtres de sécurité est rejoué côté
 Anthropic sur le modèle de repli recommandé (`fallbacks: "default"`).
+
+## Ce qui part chez Sentry
+
+Rien tant que `SENTRY_DSN` est vide. Avec un DSN, Miette envoie de quoi
+comprendre une panne, et rien de ce qu'elle écrit pour les enfants :
+
+- envoyé : le type d'une erreur et sa pile (fichier, fonction, ligne), les
+  messages écrits dans ce dépôt, la durée de chaque étape (écriture, dessin,
+  mise en page, impression), le modèle appelé avec ses jetons et son code
+  d'échec, les logs de l'app, la version de l'image (le SHA du commit, posé à
+  la construction dans `SENTRY_RELEASE`) ;
+- jamais envoyé : le titre ou le texte d'une histoire, une consigne envoyée à
+  un modèle, la description d'une illustration, le sujet d'un coloriage, une
+  demande libre, les fiches des enfants, les corps de requête, les en-têtes,
+  les cookies, l'adresse de qui ouvre la page.
+
+Le message d'une erreur venue d'une bibliothèque est retiré lui aussi (il peut
+citer la valeur qui l'a fait échouer) : il reste dans les logs du conteneur.
+Les mots propres des fiches sont masqués dans tout ce qui part, en dernier
+filet. Le détail et les filtres sont dans `miette/telemetry.py`, la preuve dans
+`tests/test_telemetry.py`.
 
 ## Lancer
 

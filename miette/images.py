@@ -28,7 +28,7 @@ import urllib.request
 
 from PIL import Image, UnidentifiedImageError
 
-from . import drawing
+from . import drawing, telemetry
 
 URL = "https://openrouter.ai/api/v1/images"
 # Le tunnel Cloudflare coupe une requête à 100 secondes : un appel bloqué doit
@@ -90,31 +90,45 @@ def _error_text(exc: urllib.error.HTTPError) -> str:
         return ""
 
 
+def _note_usage(span, answer) -> None:
+    """Ce qu'OpenRouter dit de l'appel : le modèle servi, les jetons s'il en compte, le coût."""
+    if not isinstance(answer, dict):
+        return
+    counts = answer.get("usage") if isinstance(answer.get("usage"), dict) else {}
+    telemetry.usage(span, model=answer.get("model"),
+                    input_tokens=counts.get("input_tokens", counts.get("prompt_tokens")),
+                    output_tokens=counts.get("output_tokens", counts.get("completion_tokens")))
+    if isinstance(counts.get("cost"), (int, float)):
+        span.set_data("openrouter.cost_usd", counts["cost"])
+
+
 def fetch(prompt: str, *, key: str, model: str) -> bytes:
     """Demande une image et rend ses octets, tels qu'envoyés par le modèle."""
     if not key:
         raise ImageError("Aucune clé OpenRouter : renseigner OPENROUTER_API_KEY.")
-    try:
-        answer = _post(build_request(prompt, model), key)
-    except urllib.error.HTTPError as exc:
-        if exc.code == 401:
-            raise ImageError("Clé OpenRouter refusée (OPENROUTER_API_KEY) : à renouveler.") from exc
-        if exc.code == 402:
-            raise ImageError("Crédit OpenRouter épuisé.") from exc
-        if exc.code == 404:
-            raise ImageError(f"{model} indisponible avec les règles du compte OpenRouter.") from exc
-        if exc.code == 400 and "moderation" in _error_text(exc):
-            # Constaté le 2026-11-01 sur « une petite fille qui rit dans son bain ».
-            raise ImageError("Dessin refusé par la modération du fournisseur.") from exc
-        raise ImageError(f"OpenRouter a répondu {exc.code}.") from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise ImageError(f"OpenRouter injoignable : {type(exc).__name__}.") from exc
-    except ValueError as exc:
-        raise ImageError("Réponse d'OpenRouter illisible.") from exc
-    try:
-        return base64.b64decode(answer["data"][0]["b64_json"])
-    except (KeyError, IndexError, TypeError, ValueError) as exc:
-        raise UnusableImage("OpenRouter n'a rendu aucune image.") from exc
+    with telemetry.model_call("openrouter", model, "generate_content") as span:
+        try:
+            answer = _post(build_request(prompt, model), key)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:
+                raise ImageError("Clé OpenRouter refusée (OPENROUTER_API_KEY) : à renouveler.") from exc
+            if exc.code == 402:
+                raise ImageError("Crédit OpenRouter épuisé.") from exc
+            if exc.code == 404:
+                raise ImageError(f"{model} indisponible avec les règles du compte OpenRouter.") from exc
+            if exc.code == 400 and "moderation" in _error_text(exc):
+                # Constaté le 2026-11-01 sur « une petite fille qui rit dans son bain ».
+                raise ImageError("Dessin refusé par la modération du fournisseur.") from exc
+            raise ImageError(f"OpenRouter a répondu {exc.code}.") from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ImageError(f"OpenRouter injoignable : {type(exc).__name__}.") from exc
+        except ValueError as exc:
+            raise ImageError("Réponse d'OpenRouter illisible.") from exc
+        _note_usage(span, answer)
+        try:
+            return base64.b64decode(answer["data"][0]["b64_json"])
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise UnusableImage("OpenRouter n'a rendu aucune image.") from exc
 
 
 def line_art(raw: bytes, width: int) -> Image.Image:

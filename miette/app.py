@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 
 from PIL import Image
 
-from . import claude, config, demande, drawing, images, printer, story, ticket
+from . import claude, config, demande, drawing, images, printer, story, telemetry, ticket
 from .generators import dot_to_dot, find_them, maze
 from .store import Store, StoredDrawing, StoredStory
 
@@ -50,6 +50,10 @@ MAZE_LEVELS = list(maze.LEVELS)
 log = logging.getLogger("miette")
 settings = config.load()
 store = Store(settings.data_dir)
+# Avant la création de l'app, à laquelle le SDK s'accroche. Les mots propres des
+# fiches sont relus à chaque envoi pour y être masqués (voir telemetry.py).
+telemetry.init(settings.sentry_dsn, release=settings.release, environment=settings.environment,
+               private=lambda: drawing.private_words(store.children()))
 # Une seule impression à la fois : deux appuis rapprochés ne doivent pas
 # entremêler deux tickets.
 printing = threading.Lock()
@@ -173,16 +177,17 @@ def _picture(svg: str) -> Image.Image:
 def _drawing_ticket(entry: StoredDrawing) -> Image.Image:
     """Le ticket complet, recomposé à l'identique pour l'aperçu comme pour l'impression."""
     day = date.fromisoformat(entry.created[:10])
-    if entry.kind in ("coloriage", "imagier"):
-        picture = Image.open(io.BytesIO(entry.image)) if entry.image else _picture(entry.svg)
-        return ticket.render_coloring(picture, entry.subject, day)
-    if entry.kind == "labyrinthe":
-        sheet = maze.render(entry.subject, seed=entry.seed)
-    elif entry.kind == "points":
-        sheet = dot_to_dot.render(entry.subject)
-    else:
-        sheet, _ = find_them.render(entry.subject, seed=entry.seed)
-    return ticket.render_game(sheet.to_bilevel(), day)
+    with telemetry.step("ticket.render", "Composer le ticket", kind=entry.kind):
+        if entry.kind in ("coloriage", "imagier"):
+            picture = Image.open(io.BytesIO(entry.image)) if entry.image else _picture(entry.svg)
+            return ticket.render_coloring(picture, entry.subject, day)
+        if entry.kind == "labyrinthe":
+            sheet = maze.render(entry.subject, seed=entry.seed)
+        elif entry.kind == "points":
+            sheet = dot_to_dot.render(entry.subject)
+        else:
+            sheet, _ = find_them.render(entry.subject, seed=entry.seed)
+        return ticket.render_game(sheet.to_bilevel(), day)
 
 
 def _png(image: Image.Image, cache: str = "no-store") -> Response:
@@ -196,11 +201,13 @@ def _print(image: Image.Image) -> None:
     if not printing.acquire(blocking=False):
         raise HTTPException(409, "Un ticket est déjà en cours d'impression.")
     try:
-        status = printer_status(fresh=True)
+        with telemetry.step("printer.status", "Lire l'état de l'imprimante"):
+            status = printer_status(fresh=True)
         if not status.ready:
             raise HTTPException(503, status.message)
         try:
-            printer.print_image(settings.printer_host, settings.printer_port, image)
+            with telemetry.step("printer.print", "Imprimer le ticket", ticket_height=image.height):
+                printer.print_image(settings.printer_host, settings.printer_port, image)
         except printer.PrinterError as exc:
             raise HTTPException(503, str(exc)) from exc
     finally:
@@ -324,16 +331,20 @@ def write_story(request: StoryRequest) -> dict:
 
     band, user = story.brief(chosen, request.occasion, store.recent_titles(), date.today(),
                              theme=request.theme)
-    try:
-        written = story.write(story.system_prompt(band), user, band,
-                              key=settings.anthropic_key, model=settings.model)
-    except claude.ClaudeError as exc:
-        raise HTTPException(502, str(exc)) from exc
+    with telemetry.step("story.write", "Écrire une histoire", band=band.label, children=len(chosen),
+                        occasion=request.occasion or "aucune", theme=bool(request.theme)) as span:
+        try:
+            written = story.write(story.system_prompt(band), user, band,
+                                  key=settings.anthropic_key, model=settings.model)
+        except claude.ClaudeError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        span.set_data("miette.words", written.words)
 
     entry = store.add_story(children=[c["id"] for c in chosen], occasion=request.occasion,
                             title=written.title, paragraphs=written.paragraphs,
                             model=settings.model, words=written.words, theme=request.theme)
-    log.info("histoire %s écrite : %s (%d mots, %s)", entry.id, entry.title, entry.words, band.label)
+    # Ni le titre ni le thème dans les logs : ils partent chez Sentry (voir telemetry.py).
+    log.info("histoire %s écrite (%d mots, %s)", entry.id, entry.words, band.label)
     return _public(entry)
 
 
@@ -343,23 +354,25 @@ def _illustration(entry: StoredStory) -> dict:
     Le modèle d'image ne reçoit que la description écrite par Claude, sans
     aucun nom des fiches. Tout échec en route se rattrape par le SVG de Claude.
     """
-    if settings.openrouter_key:
+    with telemetry.step("picture.draw", "Illustrer une histoire", fallback=False) as span:
+        if settings.openrouter_key:
+            try:
+                scene = drawing.scene(entry.title, entry.paragraphs,
+                                      private=drawing.private_words(store.children()),
+                                      key=settings.anthropic_key, model=settings.model)
+                picture = images.draw(images.illustration_prompt(scene), key=settings.openrouter_key,
+                                      model=settings.coloring_model, width=ticket.TEXT_WIDTH)
+                log.info("histoire %s illustrée par %s", entry.id, settings.coloring_model)
+                return {"image": images.to_png(picture)}
+            except (claude.ClaudeError, images.ImageError) as exc:
+                log.warning("illustration par %s impossible, repli sur Claude : %s",
+                            settings.coloring_model, exc)
+                span.set_data("miette.fallback", True)
         try:
-            scene = drawing.scene(entry.title, entry.paragraphs,
-                                  private=drawing.private_words(store.children()),
-                                  key=settings.anthropic_key, model=settings.model)
-            picture = images.draw(images.illustration_prompt(scene), key=settings.openrouter_key,
-                                  model=settings.coloring_model, width=ticket.TEXT_WIDTH)
-            log.info("histoire %s illustrée par %s", entry.id, settings.coloring_model)
-            return {"image": images.to_png(picture)}
-        except (claude.ClaudeError, images.ImageError) as exc:
-            log.warning("illustration par %s impossible, repli sur Claude : %s",
-                        settings.coloring_model, exc)
-    try:
-        return {"svg": drawing.draw(drawing.illustration_prompt(entry.title, entry.paragraphs),
-                                    key=settings.anthropic_key, model=settings.model)}
-    except claude.ClaudeError as exc:
-        raise HTTPException(502, str(exc)) from exc
+            return {"svg": drawing.draw(drawing.illustration_prompt(entry.title, entry.paragraphs),
+                                        key=settings.anthropic_key, model=settings.model)}
+        except claude.ClaudeError as exc:
+            raise HTTPException(502, str(exc)) from exc
 
 
 def _story_picture(entry: StoredStory) -> Image.Image | None:
@@ -396,8 +409,11 @@ def print_story(story_id: str) -> dict:
     if entry is None:
         raise HTTPException(404, "Histoire introuvable.")
     picture = _story_picture(entry)
-    _print(ticket.render_raster(entry.title, tuple(entry.paragraphs), _names(entry.children),
-                                date.fromisoformat(entry.created[:10]), picture))
+    with telemetry.step("ticket.render", "Composer le ticket", kind="histoire",
+                        illustrated=picture is not None):
+        sheet = ticket.render_raster(entry.title, tuple(entry.paragraphs), _names(entry.children),
+                                     date.fromisoformat(entry.created[:10]), picture)
+    _print(sheet)
     store.mark_printed(entry.id)
     return _public(store.story(entry.id))
 
@@ -408,19 +424,23 @@ def _coloring(subject: str) -> dict:
     Un échec du modèle d'image se rattrape par Claude : l'enfant attend devant
     le téléphone, mieux vaut un dessin plus raide que pas de dessin.
     """
-    if settings.openrouter_key:
+    with telemetry.step("picture.draw", "Dessiner un coloriage", fallback=False) as span:
+        if settings.openrouter_key:
+            try:
+                picture = images.draw(images.coloring_prompt(subject), key=settings.openrouter_key,
+                                      model=settings.coloring_model, width=ticket.TEXT_WIDTH)
+                # Le sujet reste hors des logs : venu d'une demande libre, il peut tout contenir.
+                log.info("coloriage dessiné par %s", settings.coloring_model)
+                return {"image": images.to_png(picture)}
+            except images.ImageError as exc:
+                log.warning("coloriage par %s impossible, repli sur Claude : %s",
+                            settings.coloring_model, exc)
+                span.set_data("miette.fallback", True)
         try:
-            picture = images.draw(images.coloring_prompt(subject), key=settings.openrouter_key,
-                                  model=settings.coloring_model, width=ticket.TEXT_WIDTH)
-            log.info("coloriage dessiné par %s : %s", settings.coloring_model, subject)
-            return {"image": images.to_png(picture)}
-        except images.ImageError as exc:
-            log.warning("coloriage par %s impossible, repli sur Claude : %s", settings.coloring_model, exc)
-    try:
-        return {"svg": drawing.draw(drawing.coloring_prompt(subject), key=settings.anthropic_key,
-                                    model=settings.model)}
-    except claude.ClaudeError as exc:
-        raise HTTPException(502, str(exc)) from exc
+            return {"svg": drawing.draw(drawing.coloring_prompt(subject), key=settings.anthropic_key,
+                                        model=settings.model)}
+        except claude.ClaudeError as exc:
+            raise HTTPException(502, str(exc)) from exc
 
 
 @app.post("/api/dessins")
@@ -441,7 +461,7 @@ def make_drawing(request: DrawingRequest) -> dict:
         recent = store.recent_subjects((kind,), count=len(shapes) - 1)
         subject = rng.choice([s for s in shapes if s not in recent] or shapes)
         entry = store.add_drawing(kind=kind, subject=subject, seed=rng.randrange(1 << 31))
-    log.info("%s %s préparé : %s", kind, entry.id, entry.subject)
+    log.info("%s %s préparé", kind, entry.id)
     return _public_drawing(entry)
 
 
@@ -459,7 +479,7 @@ def free_request(request: FreeRequest) -> dict:
         raise HTTPException(422, str(exc)) from exc
     except claude.ClaudeError as exc:
         raise HTTPException(502, str(exc)) from exc
-    log.info("demande libre rangée : %s, %s", understood.kind, understood.subject or understood.theme)
+    log.info("demande libre rangée : %s", understood.kind)
 
     if understood.kind == "coloriage":
         drawn = DrawingRequest(genre="coloriage", sujet=understood.subject)

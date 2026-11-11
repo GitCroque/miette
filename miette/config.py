@@ -17,6 +17,9 @@ class Settings:
     coloring_model: str
     data_dir: Path
     daily_limit: int | None
+    sentry_dsn: str
+    release: str
+    environment: str
 
 
 def load() -> Settings:
@@ -32,4 +35,9 @@ def load() -> Settings:
         # Pas de plafond par défaut depuis le 2026-10-17 (décision de Julien) :
         # la variable reste là pour en poser un si la dépense s'emballe.
         daily_limit=int(limit) if (limit := os.environ.get("MIETTE_LIMITE_JOUR", "").strip()) else None,
+        # Sans DSN, rien ne part chez Sentry (voir telemetry.py).
+        sentry_dsn=os.environ.get("SENTRY_DSN", "").strip(),
+        # Le SHA du commit, posé dans l'image à sa construction (voir Dockerfile).
+        release=os.environ.get("SENTRY_RELEASE", "").strip(),
+        environment=os.environ.get("SENTRY_ENVIRONMENT", "").strip() or "production",
     )
