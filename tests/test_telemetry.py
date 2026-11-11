@@ -287,6 +287,12 @@ def app(sentry, tmp_path, monkeypatch):
     return client
 
 
+def test_articles_of_a_profile_are_not_masked_but_first_names_always_are(app):
+    assert app.put("/api/enfants", json=[
+        {"prenom": "Sa"}, {"prenom": "Lou", "creche": "Les Capucines", "nounou": "Chez Nadia"}]).status_code == 200
+    assert app.module._private_words() == {"sa", "lou", "capucines", "nadia"}
+
+
 def test_nothing_miette_writes_leaves_for_sentry(app, sentry, monkeypatch):
     assert app.put("/api/enfants", json=[LOU, MAX]).status_code == 200
     ids = [c["id"] for c in app.get("/api/enfants").json()]
@@ -314,6 +320,7 @@ def test_nothing_miette_writes_leaves_for_sentry(app, sentry, monkeypatch):
     assert app.post("/api/histoires", json={"enfants": ids}).status_code == 500
     # Un log maladroit, comme un futur changement pourrait en écrire.
     app.module.log.info("histoire écrite pour %s, doudou %s", "Lou", "Lapinou")
+    app.module.log.info("les fiches de la crèche %s sont relues", "Les Capucines")
     logging.getLogger("anthropic").warning("requête refusée : %s", STORY)
 
     sentry_sdk.flush()
@@ -374,5 +381,7 @@ def test_nothing_miette_writes_leaves_for_sentry(app, sentry, monkeypatch):
     bodies = [entry["body"] for batch in sent["log"] for entry in batch["items"]]
     assert f"histoire {story_id} écrite ({WORDS} mots, 2 ans)" in bodies
     assert "histoire écrite pour [nom], doudou [nom]" in bodies
+    # « Les Capucines » masque le nom de la crèche, pas l'article des messages.
+    assert "les fiches de la crèche Les [nom] sont relues" in bodies
     assert "demande libre rangée : histoire" in bodies
     assert not any("requête refusée" in body for body in bodies)

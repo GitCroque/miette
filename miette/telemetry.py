@@ -67,6 +67,11 @@ SPAN_DATA_DROPPED = ("http.request.header.", "http.query", "url.full", "client.a
 # La pile et la liste des paquets ne portent que du code public : on n'y masque rien,
 # un prénom qui serait aussi un nom de module y casserait le regroupement des erreurs.
 UNMASKED = ("stacktrace", "modules", "sdk")
+# Petits mots qu'une fiche écrit avec une majuscule (« Les Capucines », « Chez Nadia ») :
+# les masquer rendrait les messages illisibles sans rien protéger. Un prénom, lui, est
+# toujours masqué, même s'il s'écrit comme l'un d'eux (voir app.py).
+SMALL_WORDS = frozenset({"le", "la", "les", "un", "une", "des", "du", "de", "et", "au", "aux",
+                         "chez", "mon", "ma", "mes", "son", "sa", "ses"})
 
 # Aucune identité, aucun en-tête, cookie, paramètre d'URL ni corps de requête, aucun
 # échange avec un modèle, aucune variable locale. Les lignes de source ne partent pas
@@ -92,9 +97,9 @@ def init(dsn: str, *, release: str, environment: str,
          private: Callable[[], set[str]] = set) -> bool:
     """Active Sentry si un DSN bien formé est posé. Rend vrai quand le SDK tourne.
 
-    `private` rend les mots propres des fiches, en minuscules et sans accents
-    (voir drawing.private_words) : il est rappelé à chaque envoi, les fiches
-    changent sans redémarrage.
+    `private` rend les mots des fiches à masquer, en minuscules et sans
+    accents : il est rappelé à chaque envoi, les fiches changent sans
+    redémarrage.
     """
     global _private
     if not dsn:
