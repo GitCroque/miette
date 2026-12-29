@@ -1,6 +1,6 @@
 """Demande libre du parent, rangée par Claude : une histoire sur un thème, ou un coloriage.
 
-Le champ libre, écarté au cadrage du 2026-09-26, a été demandé par Julien le
+Le champ libre, écarté au cadrage du 2026-09-26, a été ajouté le
 2026-10-17 (« un coloriage d'une poule », « une histoire sur le thème de la
 tétine »). Un premier appel court, en sortie structurée, range la demande ; la
 suite passe par les chemins habituels, avec aperçu avant d'imprimer.

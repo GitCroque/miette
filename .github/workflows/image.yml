@@ -45,7 +45,7 @@ jobs:
           tags: |
             type=raw,value=latest
             type=sha
-      # dolores est un x86-64 (Celeron N4020) : une seule architecture suffit.
+      # Le serveur visé est un x86-64 : une seule architecture suffit.
       - uses: docker/build-push-action@v6
         with:
           context: .

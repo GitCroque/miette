@@ -6,7 +6,7 @@ infranchissable. La solvabilité est en outre vérifiée par un parcours en
 largeur avant de rendre l'image, parce qu'un labyrinthe sans issue imprimé
 devant une enfant qui attend, c'est le genre de bug qu'on ne rattrape pas.
 
-Depuis le 2026-11-01 (décision de Julien), un personnage attend à l'entrée et
+Depuis le 2026-11-01, un personnage attend à l'entrée et
 son but à la sortie, avec la consigne que l'adulte lit à voix haute : « Aide
 le hérisson à retrouver sa pomme ». Les dessins viennent de MAI Image 2.6,
 tirés une fois (outils/dessins_fixes.py) : la grille reste calculée ici, le

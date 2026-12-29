@@ -6,7 +6,7 @@ import pytest
 
 from miette import demande
 
-NAMES = ["Sacha", "Noa"]
+NAMES = ["Max", "Lou"]
 
 
 def _client(answer):
@@ -32,9 +32,9 @@ def _understand(answer, text="une demande"):
 
 def test_a_story_keeps_its_theme_and_the_known_names_only():
     result, calls = _understand({"genre": "histoire", "sujet": "", "theme": "la tétine",
-                                 "enfants": ["Noa", "Inconnue", "Noa"]})
-    assert result == demande.Demande(kind="histoire", subject="", theme="la tétine", children=["Noa"])
-    assert "Sacha, Noa" in calls[0]["messages"][0]["content"]
+                                 "enfants": ["Lou", "Inconnue", "Lou"]})
+    assert result == demande.Demande(kind="histoire", subject="", theme="la tétine", children=["Lou"])
+    assert "Max, Lou" in calls[0]["messages"][0]["content"]
 
 
 def test_a_coloring_keeps_its_subject():

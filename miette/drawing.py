@@ -51,7 +51,7 @@ de grandes zones fermées, pas de hachures ni d'ombres. Le sujet est grand, cent
 au premier coup d'œil par un enfant de 2 ans. Un visage doux et souriant si le sujet en a un."""
 
 # Le monde d'un enfant de 2 ans par thème, avec l'article imprimé sous le dessin.
-# Le coloriage sert aussi d'imagier (fusion décidée par Julien le 2026-10-17) :
+# Le coloriage sert aussi d'imagier (fusion du 2026-10-17) :
 # on colorie le sujet et on dit son nom ensemble.
 CATEGORIES = {
     "animaux": ("Animaux", (
