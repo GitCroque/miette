@@ -57,9 +57,9 @@ DSN_SHAPE = re.compile(r"https?://[0-9a-f]+(?::[0-9a-f]+)?@[A-Za-z0-9.-]+(?::\d+
 WITHHELD = "[message retiré]"
 MASK = "[nom]"
 
-# L'accueil interroge l'état toutes les 30 secondes par page ouverte, Docker
+# Chaque page ouverte interroge l'état et l'imprimante toutes les 30 secondes, Docker
 # la santé toutes les 30 secondes : des milliers de traces par jour sans rien dedans.
-QUIET_PATHS = ("/healthz", "/api/etat", "/static/", "/fonts/")
+QUIET_PATHS = ("/healthz", "/api/etat", "/api/imprimante", "/static/", "/fonts/")
 
 # Ce que la requête entrante a le droit de laisser dans un événement.
 REQUEST_KEPT = ("method", "url")
