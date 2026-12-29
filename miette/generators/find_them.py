@@ -2,7 +2,7 @@
 
 Les symboles portent les noms des formes des points à relier. Ils en étaient
 les polygones jusqu'au 2026-11-01 ; ce sont depuis des dessins de MAI Image
-2.6, plus vivants (décision de Julien), tirés une fois par
+2.6, plus vivants, tirés une fois par
 outils/dessins_fixes.py. Le nombre et la place des cibles restent tirés ici.
 """
 

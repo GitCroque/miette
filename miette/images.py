@@ -2,8 +2,8 @@
 
 Comparatif du 2026-11-01 (chat, camion de pompiers, girafe, rendus en 1 bit
 comme sur le ticket) : les modèles d'image battent nettement les SVG écrits
-par Claude, avec de vrais visages et de vraies proportions. Julien a retenu
-MAI Image 2.6 de Microsoft : environ 3,9 centimes et 25 secondes par image,
+par Claude, avec de vrais visages et de vraies proportions. Le choix s'est porté
+sur MAI Image 2.6 de Microsoft : environ 3,9 centimes et 25 secondes par image,
 et un trait de 4 à 9 points à la largeur du ticket, assez épais pour la tête
 thermique sans retouche.
 

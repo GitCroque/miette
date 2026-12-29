@@ -1,4 +1,4 @@
-"""Mire de référence de l'imprimante Miette (LET-103).
+"""Mire de référence de l'imprimante Miette.
 
 Produit deux images 1 bit dans `out/` :
 

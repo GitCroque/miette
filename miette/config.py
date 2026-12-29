@@ -32,7 +32,7 @@ def load() -> Settings:
         openrouter_key=os.environ.get("OPENROUTER_API_KEY", "").strip(),
         coloring_model=os.environ.get("MIETTE_MODELE_COLORIAGE", "microsoft/mai-image-2.6"),
         data_dir=Path(os.environ.get("MIETTE_DONNEES", "data")),
-        # Pas de plafond par défaut depuis le 2026-10-17 (décision de Julien) :
+        # Pas de plafond par défaut depuis le 2026-10-17 :
         # la variable reste là pour en poser un si la dépense s'emballe.
         daily_limit=int(limit) if (limit := os.environ.get("MIETTE_LIMITE_JOUR", "").strip()) else None,
         # Sans DSN, rien ne part chez Sentry (voir telemetry.py).

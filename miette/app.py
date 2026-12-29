@@ -44,7 +44,7 @@ ACTIVITIES = {
 }
 # Les imagiers imprimés avant leur fusion dans le coloriage gardent leur nom.
 KIND_LABELS = {**ACTIVITIES, "imagier": "Imagier"}
-# Le plus simple d'abord : les enfants ont 2 ans à l'automne 2026.
+# Le plus simple d'abord : l'app vise des enfants à partir de 2 ans.
 MAZE_LEVELS = list(maze.LEVELS)
 
 log = logging.getLogger("miette")

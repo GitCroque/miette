@@ -1,4 +1,4 @@
-"""Premier ticket de Miette (LET-103), à lancer depuis dolores.
+"""Premier ticket de Miette, à lancer depuis une machine qui joint l'imprimante.
 
 Texte en mode ESC/POS avec les polices de la machine (règles de colonnes en
 Font A et Font B, accents), puis la mire de `mire.py` en raster, puis le test

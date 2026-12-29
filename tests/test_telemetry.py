@@ -23,7 +23,7 @@ from sentry_sdk.transport import Transport
 
 from miette import claude, images, printer, telemetry
 
-DSN = "https://0123456789abcdef0123456789abcdef@o4500000.ingest.de.sentry.io/4512237842530384"
+DSN = "https://0123456789abcdef0123456789abcdef@o4500000.ingest.de.sentry.io/4500000000000001"
 LOU = {"prenom": "Lou", "naissance": "2024-10", "accord": "elle", "doudou": "Lapinou, un lapin gris",
        "creche": "Les Capucines", "copains": "Zoé"}
 MAX = {"prenom": "Max", "naissance": "2024-12", "accord": "il"}
@@ -126,8 +126,8 @@ def _event():
         "request": {"method": "POST", "url": "http://miette/api/demande", "query_string": "favoris=1",
                     "data": {"texte": REQUEST}, "cookies": {"CF_Authorization": "jeton-acces"},
                     "headers": {"cf-access-authenticated-user-email": "parent@exemple.test"},
-                    "env": {"REMOTE_ADDR": "192.168.10.20"}},
-        "user": {"ip_address": "192.168.10.20"},
+                    "env": {"REMOTE_ADDR": "192.0.2.20"}},
+        "user": {"ip_address": "192.0.2.20"},
         "breadcrumbs": {"values": [{"message": TITLE}]},
         "extra": {"sys.argv": ["uvicorn"]},
         "exception": {"values": [
@@ -140,7 +140,7 @@ def _event():
             {"type": "HTTPException", "module": "fastapi.exceptions", "value": "502: Anthropic a répondu 529."},
         ]},
         "contexts": {"trace": {"data": {"http.request.header.cookie": "jeton-acces", "miette.words": 120}}},
-        "spans": [{"op": "gen_ai.chat", "data": {"client.address": "192.168.10.20",
+        "spans": [{"op": "gen_ai.chat", "data": {"client.address": "192.0.2.20",
                                                  "gen_ai.request.model": "claude-opus-5-5"}}],
     }
 
