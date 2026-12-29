@@ -87,8 +87,12 @@ def print_image(host: str, port: int, image: Image.Image) -> None:
     try:
         with _device:
             printer = connect(host, port)
-            printer.image(image, impl="bitImageRaster", center=False)
-            printer.cut()
-            printer.close()
+            # Fermée même après un échec : l'imprimante ne sert qu'une connexion à la
+            # fois, une connexion oubliée bloquerait l'état et le ticket suivant.
+            try:
+                printer.image(image, impl="bitImageRaster", center=False)
+                printer.cut()
+            finally:
+                printer.close()
     except (OSError, EscposError) as exc:
         raise PrinterError("L'impression a échoué en cours de route.") from exc
