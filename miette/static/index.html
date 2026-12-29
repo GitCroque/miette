@@ -405,6 +405,8 @@
     const wide = window.matchMedia("(min-width: 1100px)");
 
     let etat = null;
+    // Lue à part de l'état : éteinte, l'imprimante met trois secondes à ne pas répondre.
+    let machine = null;
     let draft = session.get("miette.apercu");
     let lastRequest = session.get("miette.demande");
     let drawingDraft = session.get("miette.dessin");
@@ -487,27 +489,32 @@
       try {
         etat = await api("GET", "/api/etat");
       } catch {
-        $("#top-status").className = "pill bad";
-        $("#top-status").innerHTML = '<span class="txt">Miette injoignable</span>';
-        $("#side-status").className = "state bad";
-        $("#side-status").textContent = "Miette injoignable";
+        machine = { prete: false, papier_bas: false, message: "Miette injoignable" };
+        showPrinter();
         return null;
       }
-      const level = !etat.prete ? "bad" : etat.papier_bas ? "warn" : "ok";
-      $("#top-status").className = "pill " + level;
-      $("#top-status").innerHTML = `<span class="txt">${esc(etat.imprimante.replace(/\.$/, ""))}</span>`;
-      $("#side-status").className = "state " + level;
-      $("#side-status").textContent = etat.prete && !etat.papier_bas ? "Imprimante prête" : etat.imprimante;
+      refreshPrinter();
       // Le décompte n'existe que si un plafond quotidien est posé (MIETTE_LIMITE_JOUR).
       const left = etat.restantes, plural = left > 1 ? "s" : "";
       $("#side-remaining").hidden = left === null;
       $("#side-remaining").textContent = left === null ? "" : `${left} histoire${plural} ou coloriage${plural} encore possible${plural} aujourd'hui`;
       return etat;
     }
+    async function refreshPrinter() {
+      try { machine = await api("GET", "/api/imprimante"); } catch { return; }
+      showPrinter();
+    }
+    function printerLevel() { return !machine ? "" : !machine.prete ? "bad" : machine.papier_bas ? "warn" : "ok"; }
+    function printerText() { return !machine ? "…" : machine.prete && !machine.papier_bas ? "Imprimante prête" : machine.message; }
+    function showPrinter() {
+      $("#top-status").className = "pill " + printerLevel();
+      $("#top-status .txt").textContent = machine.message.replace(/\.$/, "");
+      $("#side-status").className = "state " + printerLevel();
+      $("#side-status").textContent = printerText();
+      if ($("#home-status")) $("#home-status").outerHTML = statusPill();
+    }
     function statusPill() {
-      if (!etat) return "";
-      const level = !etat.prete ? "bad" : etat.papier_bas ? "warn" : "ok";
-      return `<div class="pill ${level}"><span class="txt">${esc(etat.prete && !etat.papier_bas ? "Imprimante prête" : etat.imprimante)}</span></div>`;
+      return `<div class="pill ${printerLevel()}" id="home-status"><span class="txt">${esc(printerText())}</span></div>`;
     }
 
     // Accueil

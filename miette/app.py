@@ -260,13 +260,9 @@ def healthz() -> dict:
 
 @app.get("/api/etat")
 def state() -> dict:
-    """Tout ce que l'accueil affiche, en un seul appel."""
-    status = printer_status()
+    """Tout ce que l'accueil affiche, sauf l'imprimante : éteinte, elle met trois secondes à ne pas répondre."""
     last = store.printed(1)
     return {
-        "imprimante": status.message,
-        "prete": status.ready,
-        "papier_bas": status.paper_low,
         "cle": bool(settings.anthropic_key),
         "restantes": None if settings.daily_limit is None else max(0, settings.daily_limit - store.written_today()),
         "enfants": [{"id": c["id"], "prenom": c["prenom"], "age": story.age_label(c, date.today())}
@@ -278,6 +274,12 @@ def state() -> dict:
         "derniere": _public(last[0]) if last else None,
         "favoris": _history(3, favorites_only=True),
     }
+
+
+@app.get("/api/imprimante")
+def printer_state() -> dict:
+    status = printer_status()
+    return {"message": status.message, "prete": status.ready, "papier_bas": status.paper_low}
 
 
 @app.get("/api/enfants")

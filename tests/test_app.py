@@ -183,13 +183,28 @@ def test_printer_state_is_cached_between_pages(client, monkeypatch):
     calls = []
     monkeypatch.setattr(printer, "status", lambda host, port: calls.append(1) or printer.Status(True, "Prête."))
     for _ in range(3):
-        client.get("/api/etat")
+        client.get("/api/imprimante")
     assert len(calls) == 1
+
+
+def test_printer_state_is_told_apart(client, monkeypatch):
+    monkeypatch.setattr(printer, "status",
+                        lambda host, port: printer.Status(True, "Prête, mais le rouleau touche à sa fin.", True))
+    assert client.get("/api/imprimante").json() == {
+        "message": "Prête, mais le rouleau touche à sa fin.", "prete": True, "papier_bas": True}
+
+
+def test_the_home_page_never_waits_for_the_printer(client, monkeypatch):
+    # Éteinte, l'imprimante met trois secondes à ne pas répondre : l'accueil restait vide.
+    calls = []
+    monkeypatch.setattr(printer, "status", lambda host, port: calls.append(1) or printer.Status(False, "Éteinte."))
+    assert client.get("/api/etat").status_code == 200
+    assert calls == []
 
 
 def test_printing_always_checks_the_printer_again(client, monkeypatch):
     lou, = _children(client, LOU)
-    client.get("/api/etat")
+    client.get("/api/imprimante")
     story_id = client.post("/api/histoires", json={"enfants": [lou]}).json()["id"]
     monkeypatch.setattr(printer, "status", lambda host, port: printer.Status(False, "Le capot est ouvert."))
     assert client.post(f"/api/histoires/{story_id}/imprimer").json()["detail"] == "Le capot est ouvert."

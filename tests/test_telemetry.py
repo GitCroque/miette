@@ -115,7 +115,7 @@ def test_well_formed_dsn_is_accepted(value):
 
 
 def test_polling_and_assets_are_not_traced():
-    for path in ("/healthz", "/api/etat", "/static/icon-180.png", "/fonts/Nunito.ttf"):
+    for path in ("/healthz", "/api/etat", "/api/imprimante", "/static/icon-180.png", "/fonts/Nunito.ttf"):
         assert telemetry._sample({"asgi_scope": {"path": path}}) == 0.0
     for path in ("/", "/api/histoires", "/api/dessins/abc/imprimer"):
         assert telemetry._sample({"asgi_scope": {"path": path}}) == 1.0
@@ -310,6 +310,7 @@ def test_nothing_miette_writes_leaves_for_sentry(app, sentry, monkeypatch):
     app.state["moderated"] = False
     # Polling de l'accueil : jamais tracé.
     assert app.get("/api/etat").status_code == 200
+    assert app.get("/api/imprimante").status_code == 200
 
     # Un modèle en panne, dont le message d'erreur cite le titre.
     app.state["fail"] = 529
@@ -332,7 +333,7 @@ def test_nothing_miette_writes_leaves_for_sentry(app, sentry, monkeypatch):
 
     sent = _payloads(sentry)
     transactions = {t["transaction"]: t for t in sent["transaction"]}
-    assert "/api/etat" not in transactions
+    assert "/api/etat" not in transactions and "/api/imprimante" not in transactions
     story_run = next(t for t in sent["transaction"]
                      if t["transaction"] == "/api/histoires" and t["contexts"]["trace"].get("status") == "ok")
     assert story_run["release"] == "0123abcd" and story_run["environment"] == "production"
