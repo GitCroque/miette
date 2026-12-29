@@ -4,6 +4,7 @@ import io
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -486,3 +487,51 @@ def test_a_scene_naming_a_child_never_reaches_the_image_model(client, monkeypatc
     assert asked == []
     # Repli sur le SVG de Claude, qui lit l'histoire comme avant.
     assert len(client.prompts) == 1 and client.store.story(story_id).illustration == CIRCLE
+
+
+# Dernier aperçu, à reprendre depuis l'accueil
+
+def _preview(client):
+    return client.get("/api/etat").json()["apercu"]
+
+
+def test_an_unprinted_story_can_be_resumed_until_it_is_printed(client):
+    lou, = _children(client, LOU)
+    assert _preview(client) is None
+    written = client.post("/api/histoires", json={"enfants": [lou], "occasion": "voyage"}).json()
+    preview = _preview(client)
+    assert preview["genre"] == "histoire" and preview["resultat"] == written
+    # « Une autre » doit pouvoir rejouer la même demande, même après la fermeture de la page.
+    assert preview["requete"] == {"enfants": [lou], "occasion": "voyage"}
+    assert client.post("/api/histoires", json=preview["requete"]).status_code == 200
+    client.post(f"/api/histoires/{_preview(client)['resultat']['id']}/imprimer")
+    # La première, écartée par « Une autre », ne revient pas une fois la seconde imprimée.
+    assert _preview(client) is None
+
+
+def test_the_latest_paid_preview_is_the_one_resumed(client):
+    lou, = _children(client, LOU)
+    client.post("/api/histoires", json={"enfants": [lou]})
+    # Les dates sont à la seconde : sans modèle derrière, tout tomberait dans la même.
+    before = (datetime.now() - timedelta(minutes=1)).isoformat(timespec="seconds")
+    client.store._db.execute("UPDATE histoires SET cree = ?", (before,))
+    coloring = client.post("/api/dessins", json={"genre": "coloriage"}).json()
+    client.post("/api/dessins", json={"genre": "labyrinthe"})  # gratuit : rien à récupérer
+    assert _preview(client) == {"genre": "dessin", "requete": {"genre": "coloriage"}, "resultat": coloring}
+
+
+def test_a_coloring_asked_in_plain_words_keeps_its_subject(client):
+    client.post("/api/dessins", json={"genre": "coloriage", "sujet": "la poule sur un vélo"})
+    assert _preview(client)["requete"] == {"genre": "coloriage", "sujet": "la poule sur un vélo"}
+
+
+def test_a_deleted_or_old_preview_is_not_offered(client):
+    lou, = _children(client, LOU)
+    first = client.post("/api/histoires", json={"enfants": [lou]}).json()["id"]
+    client.delete(f"/api/histoires/{first}")
+    assert _preview(client) is None
+    second = client.post("/api/histoires", json={"enfants": [lou]}).json()["id"]
+    assert _preview(client)["resultat"]["id"] == second
+    old = (datetime.now() - timedelta(hours=25)).isoformat(timespec="seconds")
+    client.store._db.execute("UPDATE histoires SET cree = ?", (old,))
+    assert _preview(client) is None

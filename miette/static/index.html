@@ -148,6 +148,12 @@
     .greet { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
     .greet .pill { display: none; }
     @media (min-width: 700px) and (max-width: 1099px) { .greet .pill { display: inline-flex; } .topbar .pill { display: none; } }
+    .resume { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+    .resume .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .resume .label { margin: 0; }
+    .resume b { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 19px; line-height: 1.2; }
+    .resume small { font-size: 13px; color: var(--soft); font-weight: 700; }
+    .resume .btn { flex: none; }
     .kids { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
     .kid {
       display: flex; flex-direction: column; justify-content: space-between; gap: 16px; min-height: 132px; padding: 14px; text-align: left;
@@ -494,6 +500,7 @@
         return null;
       }
       refreshPrinter();
+      if ($("#resume")) $("#resume").innerHTML = resumeHtml();
       // Le décompte n'existe que si un plafond quotidien est posé (MIETTE_LIMITE_JOUR).
       const left = etat.restantes, plural = left > 1 ? "s" : "";
       $("#side-remaining").hidden = left === null;
@@ -529,6 +536,14 @@
       return names.length <= 1 ? names.join("") : names.slice(0, -1).join(", ") + " et " + names.slice(-1);
     }
 
+    // Le dernier aperçu payé et jamais imprimé : page fermée, téléphone verrouillé ou réseau coupé en route.
+    function resumeHtml() {
+      if (!etat.apercu) return "";
+      const item = etat.apercu.resultat;
+      return `<div class="card resume"><div class="txt"><span class="label">Aperçu pas encore imprimé</span><b>${esc(typeset(item.titre))}</b><small>${esc(metaLine(item))}</small></div>
+        <button class="btn dark" data-action="resume" aria-label="Reprendre l'aperçu : ${esc(item.titre)}">Reprendre</button></div>`;
+    }
+
     function renderHome() {
       const view = $("#view");
       view.className = "";
@@ -542,7 +557,7 @@
         return;
       }
 
-      html += '<div class="kids">';
+      html += `<div id="resume">${resumeHtml()}</div><div class="kids">`;
       for (const child of kids) {
         const color = childColor(child.id);
         html += `<button class="kid" data-action="surprise" data-ids="${esc(child.id)}" aria-label="Une histoire surprise pour ${esc(child.prenom)}">
@@ -838,24 +853,32 @@
       try {
         const answer = await api("POST", "/api/demande", { texte: text });
         askDraft = "";
-        if (answer.genre === "histoire") {
-          draft = answer.resultat;
-          lastRequest = answer.requete;
-          session.set("miette.apercu", draft);
-          session.set("miette.demande", lastRequest);
-          location.hash = "#/apercu";
-        } else {
-          drawingDraft = answer.resultat;
-          lastDrawingRequest = answer.requete;
-          session.set("miette.dessin", drawingDraft);
-          session.set("miette.dessin.demande", lastDrawingRequest);
-          location.hash = "#/dessin";
-        }
+        openPreview(answer);
       } catch (error) {
         toast(error.message, true);
       } finally {
         setBusy(false);
         refreshState();
+      }
+    }
+
+    // Un aperçu rendu par le serveur : une demande en clair, ou le dernier repris depuis l'accueil.
+    function openPreview({ genre, requete, resultat }) {
+      if (genre === "histoire") {
+        // Une illustration manquée se redemande : si le serveur l'avait finie, il la rend sans la repayer.
+        if (illustrating !== resultat.id) illustrationTried.delete(resultat.id);
+        draft = resultat;
+        lastRequest = requete;
+        session.set("miette.apercu", draft);
+        session.set("miette.demande", lastRequest);
+        location.hash = "#/apercu";
+      } else {
+        // La page sait parfois mieux que le serveur ce qui avait été demandé (le thème choisi).
+        if (!lastDrawingRequest || !drawingDraft || drawingDraft.id !== resultat.id) lastDrawingRequest = requete;
+        drawingDraft = resultat;
+        session.set("miette.dessin", drawingDraft);
+        session.set("miette.dessin.demande", lastDrawingRequest);
+        location.hash = "#/dessin";
       }
     }
 
@@ -934,6 +957,7 @@
         renderHome();
       }
       else if (action === "pick") write({ enfants: ids.split(","), occasion: pendingOccasion });
+      else if (action === "resume") { if (etat.apercu) openPreview(etat.apercu); }
       else if (action === "another") { if (lastRequest) write(lastRequest); }
       else if (action === "print-draft") print(id, true);
       else if (action === "activity") {

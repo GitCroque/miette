@@ -232,6 +232,29 @@ class Store:
             ).fetchone()["n"]
         return stories + drawings
 
+    def last_preview(self, since: datetime) -> StoredStory | StoredDrawing | None:
+        """La dernière histoire ou le dernier coloriage, s'il attend encore d'être imprimé.
+
+        Seul le tout dernier compte : ceux d'avant ont été écartés par « Une autre ».
+        Les jeux n'y entrent pas, en refaire un est gratuit.
+        """
+        marks = ", ".join("?" for _ in PAID_KINDS)
+        with self._lock:
+            story = self._db.execute(
+                "SELECT * FROM histoires ORDER BY cree DESC, rowid DESC LIMIT 1").fetchone()
+            drawing = self._db.execute(
+                f"SELECT * FROM dessins WHERE genre IN ({marks}) ORDER BY cree DESC, rowid DESC LIMIT 1",
+                PAID_KINDS).fetchone()
+        found = []
+        if story:
+            found.append((story["cree"], story["imprimee"] or story["supprimee"], _story(story)))
+        if drawing:
+            found.append((drawing["cree"], drawing["imprime"] or drawing["supprime"], _drawing(drawing)))
+        if not found:
+            return None
+        created, settled, entry = max(found, key=lambda item: item[0])
+        return None if settled or created < since.isoformat(timespec="seconds") else entry
+
     # Dessins et jeux
 
     def add_drawing(self, *, kind: str, subject: str, svg: str | None = None,

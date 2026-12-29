@@ -17,7 +17,7 @@ import logging
 import random
 import threading
 import time
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -74,6 +74,9 @@ printing = threading.Lock()
 # rechargée pendant le dessin) ne paient qu'un dessin, la seconde attend et le
 # reçoit. Un verrou pèse quelques octets, ils restent là jusqu'au redémarrage.
 _illustrating: dict[str, threading.Lock] = {}
+
+# Au-delà, un aperçu jamais imprimé est tenu pour écarté : l'accueil ne le propose plus.
+PREVIEW_MAX_AGE = timedelta(hours=24)
 
 # Chaque page ouverte demande l'état toutes les 30 secondes, et l'imprimante
 # ne sert qu'une connexion à la fois : l'état affiché est gardé 5 secondes, et
@@ -187,6 +190,25 @@ def _history(count: int, favorites_only: bool = False) -> list[dict]:
     return items[:count]
 
 
+def _last_preview() -> dict | None:
+    """Le dernier aperçu payé et pas encore imprimé, au format de /api/demande.
+
+    Un téléphone qui se verrouille pendant l'écriture perd la réponse, pas
+    l'histoire : elle est déjà dans le carnet, l'accueil propose de la reprendre.
+    """
+    entry = store.last_preview(since=datetime.now() - PREVIEW_MAX_AGE)
+    if entry is None:
+        return None
+    if isinstance(entry, StoredStory):
+        told = StoryRequest(enfants=entry.children, occasion=entry.occasion, theme=entry.theme)
+        return {"genre": "histoire", "requete": told.model_dump(exclude_none=True), "resultat": _public(entry)}
+    # Un sujet hors des listes vient d'une demande libre : « Un autre » doit le
+    # redessiner. Sinon il avait été tiré au sort, et « Un autre » en tire un nouveau.
+    subject = None if entry.subject in drawing.SUBJECTS else entry.subject
+    drawn = DrawingRequest(genre="coloriage", sujet=subject)
+    return {"genre": "dessin", "requete": drawn.model_dump(exclude_none=True), "resultat": _public_drawing(entry)}
+
+
 def _picture(svg: str) -> Image.Image:
     return drawing.trim(drawing.render(svg, ticket.TEXT_WIDTH))
 
@@ -271,6 +293,7 @@ def state() -> dict:
         "activites": ACTIVITIES,
         "categories": {key: label for key, (label, _) in drawing.CATEGORIES.items()},
         "niveaux": MAZE_LEVELS,
+        "apercu": _last_preview(),
         "derniere": _public(last[0]) if last else None,
         "favoris": _history(3, favorites_only=True),
     }

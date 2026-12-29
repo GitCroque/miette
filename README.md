@@ -12,7 +12,8 @@ documents, elle sème des miettes de papier qu'un enfant ramasse et garde.
   une carte Surprise par enfant et une pour tous ensemble, les occasions
   (anniversaire, fêtes, voyage et visites, premières fois), la dernière
   histoire et les favoris. On lit l'aperçu, puis on imprime ou on en demande
-  une autre.
+  une autre. Un aperçu perdu en route (téléphone verrouillé, réseau coupé) se
+  reprend depuis l'accueil pendant 24 heures.
 - Un historique des histoires imprimées : relire, réimprimer, mettre en
   favori, supprimer. Sur ordinateur, la liste et la lecture côte à côte.
 - Une fiche par enfant dans les réglages : prénom, mois de naissance, doudou,
