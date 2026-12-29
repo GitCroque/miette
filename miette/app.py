@@ -70,6 +70,11 @@ telemetry.init(settings.sentry_dsn, release=settings.release, environment=settin
 # entremêler deux tickets.
 printing = threading.Lock()
 
+# Un verrou par histoire : deux demandes d'illustration simultanées (page
+# rechargée pendant le dessin) ne paient qu'un dessin, la seconde attend et le
+# reçoit. Un verrou pèse quelques octets, ils restent là jusqu'au redémarrage.
+_illustrating: dict[str, threading.Lock] = {}
+
 # Chaque page ouverte demande l'état toutes les 30 secondes, et l'imprimante
 # ne sert qu'une connexion à la fois : l'état affiché est gardé 5 secondes, et
 # pendant une impression on rend le dernier connu sans ouvrir de connexion.
@@ -397,13 +402,17 @@ def _story_picture(entry: StoredStory) -> Image.Image | None:
 @app.post("/api/histoires/{story_id}/illustration")
 def illustrate_story(story_id: str) -> dict:
     """Dessine l'illustration d'une histoire déjà écrite, une fois pour toutes."""
-    entry = store.story(story_id)
-    if entry is None:
+    if store.story(story_id) is None:
         raise HTTPException(404, "Histoire introuvable.")
-    if not entry.illustrated:
-        store.set_illustration(entry.id, **_illustration(entry))
-        log.info("histoire %s illustrée", entry.id)
-    return _public(store.story(entry.id))
+    with _illustrating.setdefault(story_id, threading.Lock()):
+        # Relue une fois le verrou obtenu : une autre demande a pu la dessiner entre-temps.
+        entry = store.story(story_id)
+        if entry is None:
+            raise HTTPException(404, "Histoire introuvable.")
+        if not entry.illustrated:
+            store.set_illustration(entry.id, **_illustration(entry))
+            log.info("histoire %s illustrée", entry.id)
+        return _public(store.story(entry.id))
 
 
 @app.get("/api/histoires/{story_id}/illustration.png", include_in_schema=False)

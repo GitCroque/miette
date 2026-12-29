@@ -1,6 +1,9 @@
 import dataclasses
 import importlib
 import io
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -248,6 +251,38 @@ def test_illustration_is_drawn_once_and_printed_with_the_story(client):
     client.post(f"/api/histoires/{story_id}/imprimer")
     # Le cercle de test, rogné, fait environ 376 points de haut.
     assert client.printed[-1].height > plain + 350
+
+
+def test_two_requests_at_once_pay_for_a_single_illustration(client, monkeypatch):
+    lou, = _children(client, LOU)
+    story_id = client.post("/api/histoires", json={"enfants": [lou]}).json()["id"]
+    drawn, release = [], threading.Event()
+
+    def slow_draw(prompt, key, model):
+        drawn.append(prompt)
+        release.wait(5)
+        return CIRCLE
+
+    monkeypatch.setattr(drawing, "draw", slow_draw)
+    with ThreadPoolExecutor(2) as pool:
+        answers = [pool.submit(client.post, f"/api/histoires/{story_id}/illustration") for _ in range(2)]
+        time.sleep(0.3)  # le temps que les deux demandes soient arrivées
+        release.set()
+    assert [a.result().json()["illustration"] for a in answers] == [True, True]
+    assert len(drawn) == 1
+
+
+def test_an_illustration_can_be_asked_again_after_a_failure(client, monkeypatch):
+    lou, = _children(client, LOU)
+    url = f"/api/histoires/{client.post('/api/histoires', json={'enfants': [lou]}).json()['id']}/illustration"
+
+    def fail(prompt, key, model):
+        raise drawing.DrawingError("Le dessin reçu est vide.")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(drawing, "draw", fail)
+        assert client.post(url).status_code == 502
+    assert client.post(url).json()["illustration"] is True
 
 
 def test_a_failed_drawing_is_explained(client, monkeypatch):
